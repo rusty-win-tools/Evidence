@@ -543,13 +543,15 @@ impl Evidence {
             ScrollArea::vertical()
                 .id_salt(("result", i))
                 .show(&mut cols[1], |ui| {
-                    if match_card(
-                        ui,
-                        t,
-                        &self.files[i],
-                        &results.query,
-                        &mut results.by_file[i],
-                    ) {
+                    if p::panel(ui, t, |ui| {
+                        match_card(
+                            ui,
+                            t,
+                            &self.files[i],
+                            &results.query,
+                            &mut results.by_file[i],
+                        )
+                    }) {
                         self.reader = Some(reader_for(i, results.by_file[i].current()));
                     }
                 });
@@ -650,7 +652,7 @@ impl Evidence {
                     });
                 }
             });
-            ui.columns(2, |cols| {
+            p::card_row(ui, t, 2, |cols| {
                 for (side, ui) in cols.iter_mut().enumerate() {
                     let i = self.pair[side];
                     let m = &mut results.by_file[i];
@@ -1027,7 +1029,7 @@ fn step(ui: &mut Ui, index: &mut usize, total: usize, name: &str) -> bool {
 }
 
 fn match_card(ui: &mut Ui, t: Palette, doc: &Source, query: &Query, m: &mut Matches) -> bool {
-    p::panel(ui, t, |ui| {
+    ui.scope(|ui| {
         ui.add(Label::new(p::section(file_name(&doc.path))).truncate())
             .on_hover_text(doc.path.display().to_string());
         ui.add(
@@ -1093,6 +1095,7 @@ fn match_card(ui: &mut Ui, t: Palette, doc: &Source, query: &Query, m: &mut Matc
         }
         open
     })
+    .inner
 }
 
 fn highlighted(ui: &mut Ui, t: Palette, quote: &Quote<'_>) {
