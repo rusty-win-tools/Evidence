@@ -1,0 +1,51 @@
+![Rusty Evidence](docs/images/banner.svg)
+
+# Evidence
+
+Compare the actual wording in local documents. Search across files, choose a passage from each, and export a review with citations, differences and gaps. Evidence does not answer questions about coverage or decide what a policy means.
+
+[Download Evidence for Windows](https://github.com/rusty-win-tools/Evidence/releases/latest) · Choose x64 or ARM64, extract the archive and run `Evidence.exe`.
+
+## Compare two policies
+
+1. In **Documents**, choose **Add files** or drop several files into the window. Check any gaps or import errors. **Read extracted text** shows what is searchable, page by page.
+2. In **Search**, try `repair warranty | guarantee`. Press **Enter** or **Find**. The vertical bar means *or*. **All within 30 words** looks for every distinct word of an alternative in a single 30-word window. **Adjacent words** requires the words in order with no intervening words. Both modes ignore punctuation and case, match whole words, and never join pages.
+3. Select a file. Filter by **Matches** or **Gaps** to find hits or inspect missing, insufficient and partially unreadable evidence. Use the arrows, type a match number, or open **Jump to a match**. **Include surrounding text** widens the excerpt, useful when a heading and its terms are on separate lines. **Read in context** opens the extracted page with the match highlighted, not an external viewer.
+4. In **Compare**, select files A and B and check the chosen passage on each side. The summary compares literal dates, amounts and quantities. Expand **Words found on just one side** to inspect wording differences, including possible exceptions. **Mark as insufficient evidence** keeps the excerpt for inspection but excludes it from the difference summary. Choosing another match clears that mark.
+5. Choose **Add pair to review**, or **Add all to review** in Search for one selection or gap per file. Repeat for more clauses. In **Review**, inspect each snapshot, add a reviewer note and **Export all** to a new UTF-8 `.txt` file or **Copy all** to the clipboard. Existing files are not overwritten.
+
+## What the results mean
+
+- Supported: text-bearing **PDF**, and **TXT, TEXT, MD, MARKDOWN, CSV, TSV, LOG** as UTF-8 or BOM-marked UTF-16. Tables are searched as text. Convert other formats to plain text or a searchable PDF first.
+- PDF page numbers are physical positions starting at 1, not printed page labels. PDF lines refer to extraction order. Plain text uses source line numbers; a form feed starts another page. Line endings in plain text are normalized. Excerpts are contiguous text, not paraphrases.
+- Image-only, blank and failed pages are listed. There is **no OCR**. On mixed pages only the readable text layer is indexed. Fonts, columns, line wrapping, hyphenation and tables can change extraction order or hide text. Check the original. For scans, import a searchable copy made with a trusted OCR tool. For locked PDFs, use an unlocked copy you are entitled to read.
+- **Missing evidence** means no matching searchable text, or an insufficient match flagged by the reviewer. It does not prove absence. A file with no searchable content is marked separately. Values are text patterns, not a semantic comparison: identifiers can resemble amounts, and equivalent dates or units can appear different. Word sets ignore order, repetition and case.
+- Import and search run on background workers. An in-memory word-position index avoids rereading documents for each query. Limits: 512 files, 64 MiB per input, 2,000 pages per file, 96 MiB of extracted text and six million indexed words in the workspace. Split oversized files. Search accepts up to eight alternatives, 30 words each, 256 characters total. A `+` indicates more than the first 1,000 locations per file; narrow the query.
+
+## Privacy and controls
+
+No accounts, network services, external PDF reader or model downloads. The app reads only files you choose. The index, searches and review live in memory. Removing documents does not delete files on disk or change existing review snapshots. To refresh a changed file, remove and import it again. Export before closing; the report is not a reloadable project. Reports and clipboard copies include full paths, excerpts and notes. Windows clipboard history or sync may retain copies.
+
+Appearance, the matching mode and the app's session lock live in `%LOCALAPPDATA%\Evidence`. No document cache is written there.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+O | Add documents |
+| Ctrl+F | Go to Search |
+| Enter in search | Run the query |
+| Ctrl+S | Export the review |
+| Ctrl+B | Toggle the sidebar |
+| Esc | Close the reader or dismiss a dialog |
+
+## Build and test
+
+Use current stable Rust with the Windows MSVC toolchain, Visual Studio C++ Build Tools and a Windows SDK including the resource compiler. The native UI uses the vendored `pulse_ui` (eframe/egui), with `rfd` for file dialogs, `pdf-extract` for PDF text and `regex` for literal values. Cargo fetches dependencies on the first build.
+
+```powershell
+cargo fmt --all --check
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
+.\release.ps1
+```
+
+For an ARM64 cross-build, install the corresponding Rust and MSVC targets and use `.\release.ps1 -Architecture arm64`. The tests generate their own PDF with a non-text middle page and exercise indexing, citations, comparison, gaps and non-overwriting export.
