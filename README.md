@@ -1,10 +1,23 @@
-![Rusty Evidence](docs/images/banner.svg)
-
-# Evidence
+<p align="center"><img src="docs/images/banner.svg" width="100%" alt="Rusty Evidence: Compare documents with precise source references"></p>
+<h1 align="center"><img src="docs/images/icon.svg" width="40" height="40" align="middle" alt=""> Rusty Evidence</h1>
+<p align="center"><a href="#windows-downloads">Install</a> &middot; <a href="#compare-two-policies">Compare two policies</a> &middot; <a href="#privacy-and-controls">Privacy</a> &middot; <a href="#build-and-test">Build</a> &middot; <a href="https://github.com/rusty-win-tools/Evidence/blob/main/docs/images/icon.ico?raw=true">Windows icon</a></p>
 
 Compare the actual wording in local documents. Search across files, choose a passage from each, and export a review with citations, differences and gaps. Evidence does not answer questions about coverage or decide what a policy means.
 
-[Download Evidence for Windows](https://github.com/rusty-win-tools/Evidence/releases/latest) · Choose x64 or ARM64, extract the archive and run `Evidence.exe`.
+## Windows downloads
+
+Sign in to GitHub with access to this repository. Check **Settings > System > About > System type** if you're unsure which file to use.
+
+| Your PC | Installer | Portable |
+| --- | --- | --- |
+| Intel or AMD (x64) | [Install x64](https://github.com/rusty-win-tools/Evidence/releases/latest/download/Evidence-windows-x64.msi) | [x64 ZIP](https://github.com/rusty-win-tools/Evidence/releases/latest/download/Evidence-windows-x64.zip) |
+| Windows on Arm (ARM64) | [Install ARM64](https://github.com/rusty-win-tools/Evidence/releases/latest/download/Evidence-windows-arm64.msi) | [ARM64 ZIP](https://github.com/rusty-win-tools/Evidence/releases/latest/download/Evidence-windows-arm64.zip) |
+
+- **Installer:** Close the app before updating. Run the MSI, then open **Rusty Evidence** from Start. It installs for your account only. Uninstall in **Settings > Apps** without removing your data or portable copies.
+- **Portable:** Extract the ZIP to a folder and run `Evidence.exe`. No setup is required.
+
+The [latest release](https://github.com/rusty-win-tools/Evidence/releases/latest) includes standalone executables and checksums.
+To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt` (portable files) or `MSI-SHA256SUMS.txt` (installers).
 
 ## Compare two policies
 
@@ -49,3 +62,16 @@ cargo clippy --locked --all-targets -- -D warnings
 ```
 
 For an ARM64 cross-build, install the corresponding Rust and MSVC targets and use `.\release.ps1 -Architecture arm64`. The tests generate their own PDF with a non-text middle page and exercise indexing, citations, comparison, gaps and non-overwriting export.
+
+### Build the Windows installer
+
+From the repository root in PowerShell 7.3 or later, with the .NET 8 SDK or newer:
+
+```powershell
+.\release.ps1 -Architecture x64
+.\installer\build.ps1 -Architecture x64
+```
+
+Use `arm64` in both commands for Windows on Arm. The installer script restores WiX 5.0.2
+in a temporary folder and checks the packaged executable against the ZIP before writing
+the MSI to `dist`.
