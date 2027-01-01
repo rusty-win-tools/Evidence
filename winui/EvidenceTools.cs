@@ -9,7 +9,13 @@ namespace RustyPreview;
 
 public sealed partial class MainWindow
 {
-    private void UpdateTitle() => Title = dirty ? "*Review — Rusty Evidence" : "Rusty Evidence";
+    private void UpdateTitle()
+    {
+        Title = dirty ? "*Review — Rusty Evidence" : "Rusty Evidence";
+        int count = reviews.Items.Count;
+        reviewState.Text = count == 0 ? "No snapshots" :
+            $"{count:N0} {(count == 1 ? "snapshot" : "snapshots")}  ·  {(dirty ? "Changes to export" : "Exported")}";
+    }
 
     private async Task LoadModeAsync()
     {
@@ -27,7 +33,8 @@ public sealed partial class MainWindow
         }
     }
 
-    private FrameworkElement Step(string title, TextBox box, Func<int> current, Func<int> total, Func<int, Task> navigate)
+    private FrameworkElement Step(string title, TextBox box, Func<int> current, Func<int> total, Func<int, Task> navigate,
+        bool persistent = false)
     {
         async Task GoAsync()
         {
@@ -37,6 +44,8 @@ public sealed partial class MainWindow
             await navigate(n - 1);
         }
         AutomationProperties.SetName(box, title + " number");
+        box.TextAlignment = TextAlignment.Right;
+        box.Padding = new Thickness(6, 4, 6, 4);
         box.KeyDown += async (_, e) =>
         {
             if (e.Key != VirtualKey.Enter) return;
@@ -54,8 +63,19 @@ public sealed partial class MainWindow
             if (current() + 1 < total()) await GuardAsync(() => RunAsync(() => navigate(current() + 1)));
         };
         var label = Caption(title);
-        label.VerticalAlignment = VerticalAlignment.Center;
-        return Bar(back, label, box, Command("Go", GoAsync), next);
+        label.Margin = new Thickness(0, 8, 0, 0);
+        var go = Command("Go", GoAsync);
+        AutomationProperties.SetName(go, "Go to " + title.ToLowerInvariant());
+        var controls = RustyUi.Toolbar(back, label, box, go, next);
+        void Update()
+        {
+            controls.Visibility = ShowIf(total() > 1);
+            back.IsEnabled = current() > 0;
+            next.IsEnabled = current() + 1 < total();
+        }
+        Update();
+        if (persistent) updateSteps.Add(Update);
+        return controls;
     }
 
     private void CloseReader()
@@ -107,7 +127,8 @@ public sealed partial class MainWindow
         cancelRequested = false;
         string operation = banner == importProgress ? "Reading" : "Searching";
         var progress = new ProgressBar { IsIndeterminate = true };
-        var label = Caption(operation + " documents…");
+        var label = RustyUi.Cell(operation + " documents…", muted: true);
+        AutomationProperties.SetName(progress, operation + " documents");
         var cancel = ActionButton("Cancel", () =>
         {
             cancelRequested = true;
@@ -115,7 +136,7 @@ public sealed partial class MainWindow
             return Task.CompletedTask;
         });
         banner.Children.Clear();
-        banner.Children.Add(Row(new TextBlock(), label, cancel));
+        banner.Children.Add(Row(new FontIcon { Glyph = banner == importProgress ? "\uE8E5" : "\uE721", FontSize = 14 }, label, cancel));
         banner.Children.Add(progress);
         banner.Visibility = Visibility.Visible;
         try
@@ -152,8 +173,16 @@ public sealed partial class MainWindow
             var duplicate = pending.GetProperty("skipped").GetInt32();
             int gaps = rows.Count(f => f.GetProperty("gaps").ToString().Length > 0);
             var list = List("Documents to add together");
-            list.Height = 182;
-            list.ItemsSource = rows.Select(f => $"{f.GetProperty("name")}  ·  {f.GetProperty("coverage")}").ToArray();
+            list.Height = Math.Clamp(Root.ActualHeight * .32, 145, 250);
+            list.Header = CountHeader("Document", "Pages");
+            foreach (var file in rows)
+            {
+                string name = file.GetProperty("name").ToString();
+                string coverage = file.GetProperty("coverage").ToString();
+                if (file.GetProperty("gaps").ToString().Length > 0) coverage = "Check gaps  ·  " + coverage;
+                list.Items.Add(ListEntry(list.Items.Count, name, coverage, file.GetProperty("path").ToString(),
+                    file.GetProperty("pages").ToString()));
+            }
             var detail = Text("");
             list.SelectionChanged += (_, _) =>
             {
@@ -162,9 +191,11 @@ public sealed partial class MainWindow
                 detail.Text = $"{file.GetProperty("path")}\n{file.GetProperty("gaps")}".TrimEnd();
             };
             list.SelectedIndex = 0;
-            var summary = Text($"{rows.Length} to add together  ·  {duplicate} duplicates skipped  ·  {gaps} with missing text");
-            var caution = Text("Select a row to inspect it. Search selections will reset. Files on disk and review snapshots stay unchanged.");
-            var content = Layout(-1, summary, list, new ScrollViewer { Content = detail, MaxHeight = 94 }, caution);
+            var summary = Heading($"{rows.Length} to add  ·  {gaps} with missing text");
+            summary.TextWrapping = TextWrapping.Wrap;
+            if (duplicate > 0) summary.Text += $"  ·  {duplicate} skipped as duplicates";
+            var caution = Hint("Select a file to inspect extraction gaps. Adding these files resets search selections, not snapshots or files on disk.");
+            var content = Layout(-1, summary, list, RustyUi.Inset(new ScrollViewer { Content = detail, MaxHeight = 90 }), caution);
             if (await ShowAsync("Review extracted documents", content, "Add documents") != ContentDialogResult.Primary) return;
             int first = documents.Items.Count;
             var response = await CallAsync(new { op = "import", confirmed = true });
@@ -191,8 +222,13 @@ public sealed partial class MainWindow
         const int pageSize = 36;
         int page = selected / pageSize;
         var list = List("Match locations and excerpts");
-        list.Height = 274;
+        var empty = Prompt("\uE71C", "No matches in this filter", "Clear the filter to see all matching locations.");
+        var body = new Grid { Height = Math.Clamp(Root.ActualHeight * .4, 175, 345), Children = { list, empty } };
         var status = Caption("");
+        status.TextAlignment = TextAlignment.Center;
+        status.VerticalAlignment = VerticalAlignment.Center;
+        var previous = IconButton("\uE76B", "Previous page of matches");
+        var next = IconButton("\uE76C", "Next page of matches");
         var filter = new TextBox { PlaceholderText = "Find in locations or excerpt previews…" };
         AutomationProperties.SetName(filter, "Filter match previews");
         void Fill(int target)
@@ -202,7 +238,11 @@ public sealed partial class MainWindow
                         item.row.GetProperty("excerpt").ToString().Contains(filter.Text, StringComparison.OrdinalIgnoreCase)).ToArray();
             int pages = Math.Max(1, (visible.Length + pageSize - 1) / pageSize);
             page = Math.Clamp(target, 0, pages - 1);
-            status.Text = $"{visible.Length} matches  ·  {page + 1} / {pages}";
+            status.Text = $"{visible.Length} of {data.GetProperty("count")} matches";
+            if (pages > 1) status.Text += $"  ·  Page {page + 1} of {pages}";
+            previous.IsEnabled = page > 0;
+            next.IsEnabled = page + 1 < pages;
+            empty.Visibility = ShowIf(visible.Length == 0);
             list.Items.Clear();
             foreach (var (row, index) in visible.Skip(page * pageSize).Take(pageSize))
             {
@@ -214,13 +254,14 @@ public sealed partial class MainWindow
             if (list.SelectedIndex < 0 && list.Items.Count > 0) list.SelectedIndex = 0;
             if (list.SelectedItem != null) list.ScrollIntoView(list.SelectedItem);
         }
+        previous.Click += (_, _) => Fill(page - 1);
+        next.Click += (_, _) => Fill(page + 1);
         filter.TextChanging += (_, _) => Fill(0);
         Fill(page);
-        var navigation = Row(ActionButton("Back", () => { Fill(page - 1); return Task.CompletedTask; }), status,
-            ActionButton("More", () => { Fill(page + 1); return Task.CompletedTask; }));
-        var answer = await ShowAsync("Jump to a match", Layout(-1, filter, list, navigation), "Use match");
-        if (answer == ContentDialogResult.Primary && list.SelectedItem is ListViewItem { Tag: int next })
-            await AdjustAsync(id, next);
+        var content = Layout(-1, filter, body, Row(previous, status, next));
+        var answer = await ShowAsync("Jump to a match", content, "Use match", requireSelection: list);
+        if (answer == ContentDialogResult.Primary && list.SelectedItem is ListViewItem { Tag: int index })
+            await AdjustAsync(id, index);
     }
 
     private async Task CopyCitationAsync(int id)
@@ -246,17 +287,26 @@ public sealed partial class MainWindow
         await ReviewsAsync(result.GetProperty("id").GetInt32());
     }
 
-    private async Task<ContentDialogResult> ShowAsync(string title, UIElement content, string accept, string secondary = "")
+    private async Task<ContentDialogResult> ShowAsync(string title, UIElement content, string accept, string secondary = "",
+        ListView? requireSelection = null)
     {
         if (hostDialog || hostClosing) return ContentDialogResult.None;
         var prompt = new ContentDialog
         {
             XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme, Title = title, Content = content, PrimaryButtonText = accept,
-            SecondaryButtonText = secondary, CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close
+            SecondaryButtonText = secondary, CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
+            IsPrimaryButtonEnabled = requireSelection == null || requireSelection.SelectedItem != null
         };
+        void CheckSelection(object sender, SelectionChangedEventArgs _) =>
+            prompt.IsPrimaryButtonEnabled = ((ListView)sender).SelectedItem != null;
+        if (requireSelection != null) requireSelection.SelectionChanged += CheckSelection;
         hostDialog = true;
         try { return await prompt.ShowAsync(); }
-        finally { hostDialog = false; }
+        finally
+        {
+            if (requireSelection != null) requireSelection.SelectionChanged -= CheckSelection;
+            hostDialog = false;
+        }
     }
 
     private async Task<bool> CanLeaveAsync()
